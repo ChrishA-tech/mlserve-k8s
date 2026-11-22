@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: mlserve-config, labels: {app: mlserve}}
+data:
+  DECISION_THRESHOLD: "0.5"
+  LOG_LEVEL: "INFO"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mlserve, labels: {app: mlserve}}
+spec:
+  replicas: 2
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  selector: {matchLabels: {app: mlserve}}
+  template:
+    metadata:
+      labels: {app: mlserve}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/port: "8000", prometheus.io/path: /metrics}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: mlserve
+          image: mlserve:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8000, name: http}]
+          envFrom: [{configMapRef: {name: mlserve-config}}]
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          readinessProbe: {httpGet: {path: /readyz, port: http}, initialDelaySeconds: 3, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, initialDelaySeconds: 10, periodSeconds: 10}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mlserve, labels: {app: mlserve}}
+spec:
+  selector: {app: mlserve}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: mlserve}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: mlserve}
+  minReplicas: 2
+  maxReplicas: 6
+  metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: mlserve}
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app: mlserve}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: mlserve-ingress-only}
+spec:
+  podSelector: {matchLabels: {app: mlserve}}
+  policyTypes: [Ingress]
+  ingress: [{ports: [{port: 8000, protocol: TCP}]}]

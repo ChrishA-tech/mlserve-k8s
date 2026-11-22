@@ -1,0 +1,8 @@
+{
+ "model_version": "1.0.0",
+ "n_features": 20,
+ "pr_auc": 0.766,
+ "roc_auc": 0.915,
+ "positive_rate": 0.035,
+ "note": "synthetic data"
+}

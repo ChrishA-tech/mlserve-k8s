@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+lightgbm
+scikit-learn
+joblib
+numpy
+prometheus-client
+pydantic
