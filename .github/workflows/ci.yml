@@ -1,27 +1,53 @@
 name: ci
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
-      - run: pip install -r requirements.txt pytest httpx pyyaml kubernetes-validate
+      - run: pip install -r requirements.txt pytest httpx pyyaml kubernetes-validate ruff
+      - run: ruff check . && ruff format --check .
       - run: python app/train.py
       - run: pytest -q
+
+  cluster:
+    name: Deploy to Kubernetes and break it
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
       - run: docker build -t mlserve:1.0.0 .
+      - name: Start a three-node cluster
+        run: |
+          kind version
+          kind create cluster --config k8s-test/kind.yaml --wait 120s
+          kind load docker-image mlserve:1.0.0
+      - run: python scripts/cluster_test.py
+      - name: Show the cluster state on failure
+        if: failure()
+        run: |
+          kubectl get pods,hpa,events -A | tail -60
+          kubectl describe deploy mlserve
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: cluster-results, path: results/, if-no-files-found: ignore}
 
   deliver:
     name: Package checked source
-    needs: [test]
+    needs: [test, cluster]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Archive the exact revision and record its checksum
@@ -31,7 +57,7 @@ jobs:
           cd "$RUNNER_TEMP/release"
           sha256sum mlserve-k8s.tar.gz > SHA256SUMS
           sha256sum --check SHA256SUMS
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: mlserve-k8s-${{ github.sha }}
           path: ${{ runner.temp }}/release/
