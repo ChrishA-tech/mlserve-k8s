@@ -3,12 +3,14 @@
 Every request opens a new connection, so traffic is spread over all ready pods.
 """
 
+import errno
 import http.client
 import json
 import random
 import sys
 import threading
 import time
+from collections import Counter
 
 HOST = "mlserve"
 seconds, workers = float(sys.argv[1]), int(sys.argv[2])
@@ -32,7 +34,7 @@ def worker(seed: int) -> None:
             if status != 200:
                 problem = f"HTTP {status}"
         except OSError as e:
-            problem = type(e).__name__
+            problem = f"{type(e).__name__} {errno.errorcode.get(e.errno, e.errno)}"
         with lock:
             if problem:
                 failures.append(problem)
@@ -58,7 +60,7 @@ print(
         {
             "requests": total,
             "failed": len(failures),
-            "failure_types": sorted(set(failures)),
+            "failure_types": dict(Counter(failures)),
             "requests_per_second": round(total / seconds, 1),
             "p50_ms": quantile(0.5),
             "p95_ms": quantile(0.95),
