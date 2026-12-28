@@ -4,10 +4,13 @@ import json
 import logging
 import os
 import time
+from typing import Annotated
 
 import joblib
 import numpy as np
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
 
@@ -26,8 +29,21 @@ LAT = Histogram(
 app = FastAPI(title="mlserve", version=META["model_version"])
 
 
+# The model gives a confident score for infinity or a huge number, so such values are refused. LightGBM also
+# treats NaN as "missing", which would hide a broken client.
+Number = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e6, le=1e6)]
+
+
 class Features(BaseModel):
-    features: list[float] = Field(..., min_length=20, max_length=20)
+    features: list[Number] = Field(..., min_length=20, max_length=20)
+
+
+@app.exception_handler(RequestValidationError)
+def invalid(request: Request, error: RequestValidationError):
+    """Say where and why, without echoing the value: NaN cannot be written as JSON and would cause a 500."""
+    REQS.labels("invalid").inc()
+    detail = [{"loc": e["loc"], "msg": e["msg"]} for e in error.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
 
 
 @app.get("/healthz")
