@@ -14,6 +14,9 @@ from pathlib import Path
 
 LOAD = Path(__file__).with_name("cluster_load.py")
 METRICS_SERVER = "https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.7.2/components.yaml"
+# Every request uses a new connection, and Linux holds each used client port for 60 s. The default range
+# (about 28,000 ports) runs out on a fast machine, so the load pod gets the full range.
+CLIENT_PORTS = {"name": "net.ipv4.ip_local_port_range", "value": "1024 65535"}
 
 
 def kubectl(*args: str, check: bool = True, stdin: str | None = None) -> str:
@@ -41,6 +44,7 @@ class Load:
         kubectl(
             "run", self.name, "--image=mlserve:1.0.0", "--image-pull-policy=Never", "--restart=Never",
             "--env", f"SCRIPT={LOAD.read_text()}",
+            "--overrides", json.dumps({"spec": {"securityContext": {"sysctls": [CLIENT_PORTS]}}}),
             "--command", "--", "python", "-c", "import os; exec(os.environ['SCRIPT'])",
             str(seconds), str(workers),
         )  # fmt: skip

@@ -14,6 +14,8 @@ Every push deploys the service to a three-node Kubernetes cluster (kind) in CI, 
 | Broken image released, then rolled back | 12,519 | 0 | 48.0 ms | both old pods kept serving |
 | Autoscaling | 20,991 | 0 | 138.3 ms | 2 pods grew to 5; the first was ready after 39.5 s |
 
+On 28 Dec 2026 a faster CI machine failed two of these tests. The cause was the load generator, not the service: it opens a new connection per request and used up its client ports. Shrinking the port range on purpose reproduced it, with every failure reported as `EADDRNOTAVAIL`. The load pod now gets the full range, and each failed request is logged with its exact error.
+
 CI fails if a planned change loses a single request, or if a killed pod loses more than 1%. The test is `scripts/cluster_test.py`; each run uploads its numbers as an artifact.
 
 Rollouts lose nothing because a stopping pod keeps serving for 8 seconds while the cluster moves traffic away from it (`preStop`), and a new pod must be ready before an old one stops.
