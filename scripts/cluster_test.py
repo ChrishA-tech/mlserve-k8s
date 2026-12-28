@@ -17,7 +17,7 @@ METRICS_SERVER = "https://github.com/kubernetes-sigs/metrics-server/releases/dow
 
 
 def kubectl(*args: str, check: bool = True, stdin: str | None = None) -> str:
-    done = subprocess.run(["kubectl", *args], capture_output=True, text=True, input=stdin)
+    done = subprocess.run(["kubectl", *args], capture_output=True, text=True, input=stdin, timeout=600)
     if check and done.returncode:
         raise RuntimeError(f"kubectl {' '.join(args)} failed: {done.stderr.strip()}")
     return done.stdout

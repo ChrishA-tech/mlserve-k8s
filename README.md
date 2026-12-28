@@ -1,4 +1,4 @@
-# mlserve: production-style ML model serving (FastAPI, Docker, Kubernetes)
+# mlserve: ML model serving tested under failure (FastAPI, Docker, Kubernetes)
 
 A LightGBM classifier served behind a validated FastAPI service with health/readiness probes and Prometheus metrics, a hardened non-root container, Kubernetes manifests (Deployment, Service, HPA, PDB, NetworkPolicy, ConfigMap) and CI.
 
